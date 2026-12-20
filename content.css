@@ -1,0 +1,366 @@
+/* Lets content.js animate the radius of the "hole" that dissolves the veil */
+@property --ytv-r {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
+:root {
+  --ytv-border: rgba(0, 0, 0, 0.14);
+  --ytv-border-strong: rgba(0, 0, 0, 0.3);
+  --ytv-ring: var(--ytv-border);     /* hover ring colour: same as the resting outline */
+  --ytv-ring-gap: 8px;               /* how far the hover ring grows outside the card */
+  --ytv-rest-gap: 4px;               /* how far the resting outline floats outside the card */
+  --ytv-rest-off: 4px;               /* the outline offset itself (negative = inside the card edge) */
+  --ytv-feather: 32px;               /* softness of the dissolving edge while revealing */
+  --ytv-tint: rgba(127, 127, 127, 0.07);   /* card background, also fills the hover ring */
+  --ytv-pill-bg: rgba(246, 246, 246, 0.72);
+  --ytv-pill-fg: #1d1d1f;
+  /* the colours chosen in Customisation (set by content.js, YTV.looks): the light-theme pair here */
+  --ytv-dot: var(--ytv-u-dot-l, rgba(0, 0, 0, 0.5));
+  --ytv-veil-tint: var(--ytv-u-tint-l);
+  --ytv-label-fg: var(--ytv-u-label-fg-l);
+  --ytv-label-bg: var(--ytv-u-label-bg-l);
+  --ytv-b: 0.6;
+  --ytv-veil: blur(14px) grayscale(1) brightness(var(--ytv-b));
+  --ytv-pane: blur(14px) grayscale(1) brightness(var(--ytv-b));   /* backdrop-filter: no SVG filters here */
+  --ytv-veil-dim: grayscale(1) brightness(0.7);
+}
+html[dark] {
+  --ytv-border: rgba(255, 255, 255, 0.18);
+  --ytv-border-strong: rgba(255, 255, 255, 0.4);
+  --ytv-pill-bg: rgba(40, 40, 42, 0.65);
+  --ytv-pill-fg: #f5f5f7;
+  --ytv-dot: var(--ytv-u-dot, rgba(255, 255, 255, 0.6));
+  --ytv-veil-tint: var(--ytv-u-tint);
+  --ytv-label-fg: var(--ytv-u-label-fg);
+  --ytv-label-bg: var(--ytv-u-label-bg);
+  --ytv-b: 0.32;
+  --ytv-veil: blur(14px) grayscale(1) brightness(var(--ytv-b));
+  --ytv-pane: blur(14px) grayscale(1) brightness(var(--ytv-b));
+  --ytv-veil-dim: grayscale(1) brightness(0.5);
+}
+
+/* ---------- No flash: a card is hidden until content.js has looked at its title ----------
+   (no data-ytv-sig yet). The animation is a safety net: if a card is never examined (selectors
+   outdated, script not running), it shows anyway after 1.2 s. */
+html ytd-rich-item-renderer:not([data-ytv-sig]),
+html ytd-video-renderer:not([data-ytv-sig]),
+html ytd-compact-video-renderer:not([data-ytv-sig]),
+html ytd-grid-video-renderer:not([data-ytv-sig]),
+html yt-lockup-view-model:not([data-ytv-sig]),
+html ytm-shorts-lockup-view-model:not([data-ytv-sig]) {
+  opacity: 0;
+  animation: ytv-failsafe 0s linear 1.2s forwards;
+}
+@keyframes ytv-failsafe { to { opacity: 1; } }
+/* Thumbnail analysis on: a card also waits for its preview to be checked (usually a few dozen ms;
+   content.js gives up after a few seconds), then fades in like YouTube's own thumbnails. */
+html [data-ytv-wait] { animation: ytv-wait 25s step-end both !important; transition: none !important; }
+/* the stylesheet's own safety net, beyond content.js's own limit (20 s per card): never a card hidden for good */
+@keyframes ytv-wait { from { opacity: 0; } to { opacity: 1; } }
+html .ytv-fadein:not(.ytv-flagged) { animation: ytv-fadein 0.22s ease-out var(--ytv-delay, 0ms) backwards; }
+@keyframes ytv-fadein { from { opacity: 0; } }
+
+/* ---------- Flagged cards are invisible to the mouse: YouTube gets no hover, so no
+   video preview and no native hover box. content.js does the hit testing itself. ---------- */
+html .ytv-flagged,
+html .ytv-flagged * { pointer-events: none !important; }
+/* Only for the moment of a right-click on a revealed card (content.js), so the browser's
+   context menu sees the link under the pointer and offers the full menu. */
+html .ytv-flagged.ytv-ctx,
+html .ytv-flagged.ytv-ctx * { pointer-events: auto !important; }
+html .ytv-flagged.ytv-ctx::before,
+html .ytv-flagged.ytv-ctx::after { pointer-events: none !important; }
+
+/* Link cursor while the pointer is over a flagged card (set by content.js) */
+html.ytv-pointer,
+html.ytv-pointer * { cursor: pointer !important; }
+
+/* ---------- Card + outline ----------
+   Resting: a thin 1px outline just inside the card edge.
+   Hover:   the same outline grows outward and gets bolder (2px, --ytv-ring-gap away). */
+.ytv-flagged {
+  /* centre of the dissolve (set by content.js: click point, later the exit point) */
+  --ytv-x: 0px;
+  --ytv-y: 0px;
+  /* the round hole: transparent inside --ytv-r, soft edge, opaque outside */
+  --ytv-hole: radial-gradient(
+    circle at calc(var(--ytv-x) + var(--ytv-ring-gap)) calc(var(--ytv-y) + var(--ytv-ring-gap)),
+    transparent calc(var(--ytv-r) - min(var(--ytv-r), var(--ytv-feather))),
+    #000 var(--ytv-r)
+  );
+  position: relative;
+  isolation: isolate;
+  border-radius: 12px;
+  /* Grid rows stretch every card to the tallest neighbour (e.g. an ad with buttons).
+     Size to our own content instead, so there's no empty strip under the channel line. */
+  align-self: flex-start;
+  height: fit-content;
+  background: var(--ytv-tint);
+  outline: 1px solid var(--ytv-border);
+  outline-offset: var(--ytv-rest-off);
+  box-shadow: 0 0 0 var(--ytv-rest-gap) var(--ytv-tint);
+  z-index: 1;   /* above a neighbour's native hover box */
+  transition: outline-offset 0.25s ease, outline-width 0.25s ease, outline-color 0.25s ease,
+    box-shadow 0.25s ease, z-index 0s linear 0.25s;
+}
+/* YouTube's own rule ytd-rich-item-renderer[rich-grid-hover-highlight] (specificity 0,1,1) sets
+   "outline: transparent solid 1px; outline-offset: 0" and its own transition on many grid cards,
+   Shorts included: it beat the plain .ytv-flagged rule, so those cards had no visible outline.
+   Repeating the class lifts ours above it. */
+.ytv-flagged.ytv-flagged {
+  outline: 1px solid var(--ytv-border);
+  outline-offset: var(--ytv-rest-off);
+  transition: outline-offset 0.25s ease, outline-width 0.25s ease, outline-color 0.25s ease,
+    box-shadow 0.25s ease, z-index 0s linear 0.25s;
+}
+.ytv-flagged.ytv-hover {
+  outline-width: 2px;
+  outline-offset: var(--ytv-ring-gap);
+  outline-color: var(--ytv-ring);
+  /* grows together with the ring and fills the gap between card and ring with the card's grey */
+  box-shadow: 0 0 0 var(--ytv-ring-gap) var(--ytv-tint);
+  /* the hovered card sits in front of its neighbours, so rings never get covered */
+  z-index: 10;
+  transition: outline-offset 0.25s ease, outline-width 0.25s ease, outline-color 0.25s ease,
+    box-shadow 0.25s ease, z-index 0s;
+}
+
+/* Tightly packed cards have little space between them, so their outline and hover ring are smaller.
+   Sidebar: the outline sits back inside the card edge. Regular grid cards keep the full floating outline. */
+ytd-watch-next-secondary-results-renderer .ytv-flagged,
+#related .ytv-flagged {
+  --ytv-rest-gap: 0px;
+  --ytv-rest-off: -1px;
+  --ytv-ring-gap: 4px;
+}
+/* Shorts: the same outline as videos (1 px). content.js sets how far it floats from the gap to the
+   neighbours (up to the same 4 px as videos); these are the fallback values. */
+.ytv-flagged:has(ytm-shorts-lockup-view-model, ytm-shorts-lockup-view-model-v2, a[href^="/shorts/"]) {
+  --ytv-rest-gap: 1px;
+  --ytv-rest-off: 1px;
+  --ytv-ring-gap: 4px;
+}
+/* a very tight row: the thin outline would vanish against the card edge, so it is a little stronger */
+.ytv-flagged[data-ytv-tight]:not(.ytv-hover) { outline-color: var(--ytv-border-strong); }
+/* A regular neighbour in the same row shows YouTube's hover flat (content.js sets data-ytv-nb): the
+   veiled card gives way in width only, on the side that faces it. The outline and tint narrow with a
+   scale; the contents are scaled back (so the blur and dust never move) and simply cropped, so it
+   reads as a crop, not a squeeze. Applies in every state (also while a card is re-veiling), except while the pointer is on the card itself. Stepping back is quick (it must beat YouTube's
+   flat); coming back (data-ytv-nbr) is a little slower and eased, so it looks smooth. */
+.ytv-flagged[data-ytv-nb]:not(.ytv-hover), .ytv-flagged[data-ytv-nbr]:not([data-ytv-nb]):not(.ytv-hover) { transform-origin: var(--ytv-so, 50% 50%); }
+.ytv-flagged[data-ytv-nb]:not(.ytv-hover) { scale: var(--ytv-sx, 1) var(--ytv-sy, 1); }
+.ytv-flagged[data-ytv-nb]:not(.ytv-hover), .ytv-flagged[data-ytv-nbr]:not([data-ytv-nb]):not(.ytv-hover) { --ytv-nb-t: 0.12s; --ytv-nb-e: ease-out; }
+.ytv-flagged[data-ytv-nbr]:not([data-ytv-nb]):not(.ytv-hover) { --ytv-nb-t: 0.22s; --ytv-nb-e: cubic-bezier(0.2, 0.6, 0.3, 1); }
+.ytv-flagged[data-ytv-nb]:not(.ytv-hover), .ytv-flagged[data-ytv-nbr]:not([data-ytv-nb]):not(.ytv-hover) {
+  transition: outline-offset 0.25s ease, outline-width 0.25s ease, outline-color 0.25s ease,
+    box-shadow 0.25s ease, z-index 0s linear 0.25s, scale var(--ytv-nb-t) var(--ytv-nb-e),
+    transform-origin var(--ytv-nb-t) var(--ytv-nb-e);
+}
+
+/* contents: held still (scaled back) and cropped; the origin must match the card's at all times */
+.ytv-flagged[data-ytv-nb]:not(.ytv-hover) > *, .ytv-flagged[data-ytv-nb]:not(.ytv-hover)::before, .ytv-flagged[data-ytv-nb]:not(.ytv-hover)::after,
+.ytv-flagged[data-ytv-nbr]:not([data-ytv-nb]):not(.ytv-hover) > *, .ytv-flagged[data-ytv-nbr]:not([data-ytv-nb]):not(.ytv-hover)::before, .ytv-flagged[data-ytv-nbr]:not([data-ytv-nb]):not(.ytv-hover)::after { transform-origin: var(--ytv-so, 50% 50%); }
+.ytv-flagged[data-ytv-nb]:not(.ytv-hover) > *, .ytv-flagged[data-ytv-nb]:not(.ytv-hover)::before, .ytv-flagged[data-ytv-nb]:not(.ytv-hover)::after { scale: calc(1 / var(--ytv-sx, 1)) calc(1 / var(--ytv-sy, 1)); }
+.ytv-flagged[data-ytv-nb]:not(.ytv-hover) > * { clip-path: inset(var(--ytv-ct, 0px) var(--ytv-cr, 0px) var(--ytv-cb, 0px) var(--ytv-cl, 0px) round 12px); }
+.ytv-flagged[data-ytv-nb]:not(.ytv-hover)::after {
+  clip-path: inset(calc(var(--ytv-ring-gap) - var(--ytv-rest-gap) + var(--ytv-ct, 0px))
+                   calc(var(--ytv-ring-gap) - var(--ytv-rest-gap) + var(--ytv-cr, 0px))
+                   calc(var(--ytv-ring-gap) - var(--ytv-rest-gap) + var(--ytv-cb, 0px))
+                   calc(var(--ytv-ring-gap) - var(--ytv-rest-gap) + var(--ytv-cl, 0px))
+                   round calc(12px + var(--ytv-rest-gap)));
+}
+.ytv-flagged[data-ytv-nb]:not(.ytv-hover) > *, .ytv-flagged[data-ytv-nbr]:not([data-ytv-nb]):not(.ytv-hover) > *, .ytv-flagged[data-ytv-nb]:not(.ytv-hover)::after, .ytv-flagged[data-ytv-nbr]:not([data-ytv-nb]):not(.ytv-hover)::after {
+  transition: clip-path var(--ytv-nb-t) var(--ytv-nb-e), scale var(--ytv-nb-t) var(--ytv-nb-e), transform-origin var(--ytv-nb-t) var(--ytv-nb-e);
+}
+.ytv-flagged[data-ytv-nb]:not(.ytv-hover)::before, .ytv-flagged[data-ytv-nbr]:not([data-ytv-nb]):not(.ytv-hover)::before {
+  transition: opacity 0.22s ease var(--ytv-label-delay, 0ms), translate 0.32s cubic-bezier(0.32, 0.72, 0, 1), scale var(--ytv-nb-t) var(--ytv-nb-e), transform-origin var(--ytv-nb-t) var(--ytv-nb-e);
+}
+
+/* ---------- Card contents ----------
+   Clipped to the rounded card box until fully revealed (.ytv-open). */
+.ytv-flagged > * {
+  clip-path: inset(-20px round 12px);
+  transition: clip-path 0.25s;
+}
+.ytv-flagged:not(.ytv-open) > * { clip-path: inset(0 round 12px); }
+/* The corner change between "revealed" and "open" (and back) is slow and soft, so Shorts' own corner
+   shape eases in and out instead of snapping. */
+.ytv-flagged:is(.ytv-revealed, .ytv-closing) > * { transition: clip-path 0.6s ease; }
+
+/* ---------- Resting veil: the contents themselves are blurred ---------- */
+.ytv-flagged[data-ytv-mode="veil"]:not(.ytv-revealed):not(.ytv-closing) > * { filter: var(--ytv-veil); }
+/* Grey: the pane dims the whole card (background included), at rest and while it dissolves, so the
+   hand-over between the two is seamless (no filter on the contents here). */
+
+/* Hover: the blur bleeds out to the ring */
+.ytv-flagged.ytv-hover[data-ytv-mode="veil"]:not(.ytv-revealed):not(.ytv-closing) > * {
+  clip-path: inset(calc(-1 * var(--ytv-ring-gap)) round calc(12px + var(--ytv-ring-gap)));
+}
+
+/* ---------- Veil pane (::after) ----------
+   Always card + ring gap in size and never moves; only a clip window opens and closes.
+   Carries the shimmering dust, and, while a reveal or re-veil is running, the blur too. */
+.ytv-flagged::after {
+  content: "";
+  position: absolute;
+  inset: calc(-1 * var(--ytv-ring-gap));
+  z-index: 2147483000;
+  border-radius: calc(12px + var(--ytv-ring-gap));
+  clip-path: inset(calc(var(--ytv-ring-gap) - var(--ytv-rest-gap)) round calc(12px + var(--ytv-rest-gap)));   /* resting: card + resting gap */
+  transition: clip-path 0.25s ease;
+}
+.ytv-flagged.ytv-hover[data-ytv-mode="veil"]:not(.ytv-open)::after {
+  clip-path: inset(0 round calc(12px + var(--ytv-ring-gap)));   /* hover: window opens out to the ring */
+}
+
+.ytv-flagged[data-ytv-mode="veil"]:not(.ytv-open)::after {
+  background-image:
+    radial-gradient(circle, var(--ytv-dot) 0.6px, transparent 1.1px),
+    radial-gradient(circle, var(--ytv-dot) 0.5px, transparent 1px),
+    radial-gradient(circle, var(--ytv-dot) 0.5px, transparent 1px);
+  background-size: 7px 7px, 11px 11px, 13px 13px;
+  background-position: 0 0, 3px 5px, 6px 2px;
+  background-color: var(--ytv-veil-tint, transparent);
+  animation: ytv-shimmer 2s steps(5) infinite;
+}
+@keyframes ytv-shimmer {
+  to { background-position: 7px 7px, -8px 16px, 19px -11px; }
+}
+
+/* Motion and Ghost filters are expensive: give the filtered contents their own layer so the
+   browser keeps the result instead of recomputing it on every scroll and hover. (Frost is
+   deliberately left alone.) */
+html[data-ytv-style="motion"] .ytv-flagged[data-ytv-mode="veil"]:not(.ytv-revealed):not(.ytv-closing) > *,
+html[data-ytv-style="ghost"] .ytv-flagged[data-ytv-mode="veil"]:not(.ytv-revealed):not(.ytv-closing) > * { will-change: transform; }
+
+/* Motion and Ghost have no dust: just the smear */
+html[data-ytv-style="motion"] .ytv-flagged::after,
+html[data-ytv-style="ghost"] .ytv-flagged::after {
+  background-image: none !important;
+  animation: none !important;
+}
+
+/* Reveal / re-veil in progress: the contents are clear, and the pane blurs them again
+   everywhere except inside the round hole. Dust and blur dissolve together. */
+.ytv-flagged:is(.ytv-revealed, .ytv-closing):not(.ytv-open)::after {
+  -webkit-mask-image: var(--ytv-hole);
+  mask-image: var(--ytv-hole);
+}
+.ytv-flagged[data-ytv-mode="veil"]:is(.ytv-revealed, .ytv-closing):not(.ytv-open)::after {
+  -webkit-backdrop-filter: var(--ytv-pane);
+  backdrop-filter: var(--ytv-pane);
+}
+/* Motion and Ghost: while a reveal or re-veil runs, the pane uses the same SVG filter as the
+   resting veil (browsers that accept it as a backdrop-filter; content.js sets data-ytv-bd).
+   Elsewhere this rule is skipped and the plain blur above is used. */
+html[data-ytv-bd][data-ytv-style="motion"] .ytv-flagged[data-ytv-mode="veil"]:is(.ytv-revealed, .ytv-closing):not(.ytv-open)::after,
+html[data-ytv-bd][data-ytv-style="ghost"] .ytv-flagged[data-ytv-mode="veil"]:is(.ytv-revealed, .ytv-closing):not(.ytv-open)::after {
+  -webkit-backdrop-filter: var(--ytv-veil);
+  backdrop-filter: var(--ytv-veil);
+}
+/* Grey: the grey pane also covers the gap between card and outline, so there is no light strip */
+.ytv-flagged.ytv-hover[data-ytv-mode="dim"]:not(.ytv-open)::after { clip-path: inset(0 round calc(12px + var(--ytv-ring-gap))); }
+.ytv-flagged[data-ytv-mode="dim"]:not(.ytv-open)::after {
+  -webkit-backdrop-filter: var(--ytv-veil-dim);
+  backdrop-filter: var(--ytv-veil-dim);
+}
+
+/* Re-veil just ended: the contents fade into their own blur while the pane's blur fades out,
+   so the hand-over is invisible. Pieces (.ytv-t) release their own blur at the same time. */
+@keyframes ytv-pane-out { to { -webkit-backdrop-filter: blur(0px) grayscale(0) brightness(1); backdrop-filter: blur(0px) grayscale(0) brightness(1); } }
+@keyframes ytv-t-release { from { filter: var(--ytv-veil); } to { filter: none; } }
+.ytv-flagged.ytv-settle[data-ytv-mode="veil"] > * { transition: clip-path 0.25s, filter 280ms linear; }
+.ytv-flagged.ytv-settle[data-ytv-mode="veil"]::after {
+  -webkit-backdrop-filter: var(--ytv-pane);
+  backdrop-filter: var(--ytv-pane);
+  animation: ytv-shimmer 2s steps(5) infinite, ytv-pane-out 280ms linear both !important;
+}
+.ytv-flagged.ytv-settle[data-ytv-mode="veil"] .ytv-t { animation: ytv-t-release 280ms linear both; }
+
+/* Pieces the pane may not blur (see partsOf in content.js) blur themselves, on a timer */
+@keyframes ytv-t-open  { from { filter: var(--ytv-veil); } to { filter: none; } }
+@keyframes ytv-t-close { from { filter: none; } to { filter: var(--ytv-veil); } }
+.ytv-flagged[data-ytv-mode="veil"].ytv-revealed:not(.ytv-open) .ytv-t { animation: ytv-t-open 260ms linear var(--ytv-td, 0ms) both; }
+.ytv-flagged[data-ytv-mode="veil"].ytv-closing .ytv-t { animation: ytv-t-close 260ms linear var(--ytv-td, 0ms) both; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ytv-flagged::after { animation: none !important; }
+  .ytv-flagged, .ytv-flagged > * { transition: none !important; }
+}
+
+/* ---------- Frosted pill: the matched term. It dissolves as the reveal wave passes it. ---------- */
+.ytv-flagged::before {
+  content: attr(data-ytv-reason);
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 2147483001;
+  max-width: calc(100% - 16px);
+  padding: 3px 10px;
+  border-radius: 999px;
+  font: 400 11px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
+  color: var(--ytv-label-fg, var(--ytv-pill-fg));
+  background: var(--ytv-label-bg, var(--ytv-pill-bg));
+  -webkit-backdrop-filter: blur(20px) saturate(1.8);
+  backdrop-filter: blur(20px) saturate(1.8);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: opacity 0.22s ease var(--ytv-label-delay, 0ms),   /* delay set by content.js */
+              translate 0.32s cubic-bezier(0.32, 0.72, 0, 1), scale 0.32s cubic-bezier(0.32, 0.72, 0, 1);
+}
+.ytv-flagged.ytv-revealed::before { opacity: 0; }
+
+html[data-ytv-nolabel] .ytv-flagged::before { display: none; }
+
+/* "Show on hover": the label stays hidden until the pointer is over the card, then eases in. */
+html[data-ytv-hover] .ytv-flagged:not(.ytv-hover)::before { opacity: 0; translate: 0 -5px; scale: 0.94; }
+
+/* ---------- Label position and text style (from the settings) ---------- */
+html[data-ytv-size="medium"] .ytv-flagged::before { font-size: 14px; padding: 4px 12px; }
+html[data-ytv-size="huge"] .ytv-flagged::before { font-size: 19px; padding: 6px 16px; }
+html[data-ytv-bold] .ytv-flagged::before { font-weight: 700; }
+html[data-ytv-italic] .ytv-flagged::before { font-style: italic; }
+html[data-ytv-pos="tr"] .ytv-flagged::before { left: auto; right: 8px; }
+html[data-ytv-pos="bl"] .ytv-flagged::before { top: auto; bottom: 8px; }
+html[data-ytv-pos="br"] .ytv-flagged::before { top: auto; left: auto; right: 8px; bottom: 8px; }
+html[data-ytv-pos="c"] .ytv-flagged::before { top: 50%; left: 50%; transform: translate(-50%, -50%); }
+/* the middles of the four edges */
+html[data-ytv-pos="t"] .ytv-flagged::before { left: 50%; transform: translateX(-50%); }
+html[data-ytv-pos="b"] .ytv-flagged::before { top: auto; bottom: 8px; left: 50%; transform: translateX(-50%); }
+html[data-ytv-pos="l"] .ytv-flagged::before { top: 50%; transform: translateY(-50%); }
+html[data-ytv-pos="r"] .ytv-flagged::before { top: 50%; left: auto; right: 8px; transform: translateY(-50%); }
+
+/* ---------- Hide mode ---------- */
+.ytv-flagged[data-ytv-mode="hide"] { display: none !important; }
+/* A veiled card focused with the keyboard (it is a button then: Enter reveals it) */
+.ytv-flagged[data-ytv-a11y]:focus-visible { outline: 2px solid #065fd4; outline-offset: 4px; border-radius: 14px; }
+html[dark] .ytv-flagged[data-ytv-a11y]:focus-visible { outline-color: #3ea6ff; }
+
+/* ---------- Hide mode: close the gaps ----------
+   YouTube's home grid is built from fixed rows (ytd-rich-grid-row), each holding N videos.
+   Hiding a card leaves its row short, so the rest never move up. While a grid holds hidden
+   cards, the rows dissolve (display: contents) and the grid itself wraps its videos freely.
+   Only active on grids that contain a hidden card, so a normal page is untouched. */
+ytd-rich-grid-renderer:has(.ytv-flagged[data-ytv-mode="hide"]) > #contents {
+  display: flex !important;
+  flex-flow: row wrap !important;
+  align-items: flex-start;
+}
+ytd-rich-grid-renderer:has(.ytv-flagged[data-ytv-mode="hide"]) > #contents > ytd-rich-grid-row,
+ytd-rich-grid-renderer:has(.ytv-flagged[data-ytv-mode="hide"]) > #contents > ytd-rich-grid-row > #contents {
+  display: contents !important;
+}
+/* shelves (Shorts, ads, "continue" spinner) keep a full line to themselves */
+ytd-rich-grid-renderer:has(.ytv-flagged[data-ytv-mode="hide"]) > #contents > :is(ytd-rich-section-renderer, ytd-continuation-item-renderer, ytd-rich-shelf-renderer) {
+  flex: 0 0 100%;
+  width: 100%;
+}
+
+/* Debug aid (off by default): in the page console run  document.documentElement.dataset.ytvDebug = "1"
+   Cards that are stepping back turn magenta, cards returning turn yellow, so a "shift" can be matched
+   to the step-back. Remove with  delete document.documentElement.dataset.ytvDebug */
+html[data-ytv-debug] .ytv-flagged[data-ytv-nb]:not(.ytv-hover) { outline-color: #ff2bd6 !important; outline-width: 3px !important; }
+html[data-ytv-debug] .ytv-flagged[data-ytv-nbr]:not([data-ytv-nb]):not(.ytv-hover) { outline-color: #ffd60a !important; outline-width: 3px !important; }
